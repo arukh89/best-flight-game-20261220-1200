@@ -1,3 +1,6 @@
+// Saffron Gorge Post entrypoint (ukhy89.ai): hands in the golden-gorge mail
+// biplane game — 14 contracts, 42 thermal gates, 10 cliff strips, 21 refits,
+// 28 feats — by copying game/ + screenshots/ and writing the judge dossier.
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
