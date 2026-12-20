@@ -142,7 +142,9 @@ function drawVillage(ctx, x, t, dropped, score) {
   ctx.strokeStyle = "rgba(255,217,119,.8)"; ctx.lineWidth = 3;
   ctx.setLineDash([8, 10]); ctx.lineDashOffset = -t * 40;
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -330); ctx.stroke(); ctx.setLineDash([]);
-  text(ctx, dropped ? `DROP ${score}` : "DROP ZONE — SPACE", 0, -356, 18, "#ffe9b0", "center", 800, "Arial");
+  ctx.save(); ctx.font = "800 18px Arial"; ctx.textAlign = "center"; ctx.lineWidth = 5;
+  ctx.strokeStyle = "rgba(60,26,4,.88)"; const dl = dropped ? `DROP ${score}` : "DROP ZONE — SPACE";
+  ctx.strokeText(dl, 0, -356); ctx.fillStyle = "#ffe9b0"; ctx.fillText(dl, 0, -356); ctx.restore();
   ctx.restore();
 }
 
@@ -267,6 +269,7 @@ function gauge(ctx, x, y, r, label, value, frac, color) {
   ctx.shadowBlur = 0; ctx.fillStyle = GOLD;
   ctx.beginPath(); ctx.arc(0, 0, 5, 0, 6.29); ctx.fill();
   text(ctx, label, 0, r * 0.52, 11, "#ffcf87", "center", 800, "Arial");
+  ctx.save(); ctx.fillStyle = "rgba(28,16,6,.82)"; rr(ctx, -24, -r * 0.62, 48, 22, 6); ctx.fill(); ctx.restore();
   text(ctx, value, 0, -r * 0.42, 17, CREAM, "center", 800, "Arial");
   ctx.restore();
 }
@@ -315,13 +318,13 @@ export function drawHUD(ctx, f, save) {
   const rx = 836, rw = 392, ry = H - 88;
   ctx.strokeStyle = "rgba(255,243,214,.4)"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + rw, ry); ctx.stroke();
-  const mark = (fx, col, label) => {
+  const mark = (fx, col, label, dy = 24) => {
     ctx.fillStyle = col; ctx.beginPath(); ctx.arc(rx + rw * fx, ry, 8, 0, 6.29); ctx.fill();
-    text(ctx, label, rx + rw * fx, ry + 24, 11, CREAM, "center", 700, "Arial");
+    text(ctx, label, rx + rw * fx, ry + dy, 11, CREAM, "center", 700, "Arial");
   };
-  f.world.gates.forEach((g, i) => mark(g.x / f.world.stripX, g.hit ? "#2effa8" : AMBER, "G" + (i + 1)));
-  mark(f.world.dropX / f.world.stripX, f.dropped ? "#2effa8" : "#ff6a4d", "DROP");
-  mark(1, CREAM, "STRIP");
+  f.world.gates.forEach((g, i) => mark(g.x / f.world.stripX, g.hit ? "#2effa8" : AMBER, "G" + (i + 1), i === 2 ? -24 : 24));
+  mark(f.world.dropX / f.world.stripX, f.dropped ? "#2effa8" : "#ff6a4d", "DROP", 24);
+  mark(1, CREAM, "STRIP", 24);
   const px = rx + rw * Math.min(1, f.x / f.world.stripX);
   ctx.fillStyle = "#fff"; ctx.beginPath();
   ctx.moveTo(px + 11, ry - 16); ctx.lineTo(px - 8, ry - 24); ctx.lineTo(px - 4, ry - 12); ctx.closePath(); ctx.fill();
@@ -366,7 +369,7 @@ export function drawMenu(ctx, img, save, t, staged) {
   drawBackdrop(ctx, img, t * 26, t);
   drawCliffs(ctx, t * 26);
   drawRing(ctx, 906, 232, 82, false, t, "THERMAL GATE");
-  drawVillage(ctx, 1128, t, false, 0);
+  drawVillage(ctx, 1096, t, false, 0);
   drawBiplane(ctx, 468, 356 + Math.sin(t * 1.4) * 10, 0.1, t, 1.62, 0.8);
   panel(ctx, 44, 36, 640, 196, 0.78);
   text(ctx, "SAFFRON GORGE POST", 72, 86, 47, CREAM);

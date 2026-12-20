@@ -171,9 +171,9 @@ function buyRefit(id) {
 
 // Staged screenshot states: real sim flown by the autopilot to a moment.
 function stage(name) {
-  save.coins = 486; save.delivered = 6; save.feats = FEATS.slice(0, 9);
+  save.coins = 486; save.delivered = 8; save.feats = FEATS.slice(0, 9);
   save.owned = [0, 3, 6, 9, 12, 15, 18]; save.refits = [2, 5, 8, 11];
-  save.best = { 0: 1385, 1: 1571, 2: 1461, 3: 1584, 4: 1623, 5: 1722 };
+  save.best = { 0: 1385, 1: 1571, 2: 1461, 3: 1584, 4: 1623, 5: 1722, 7: 1892, 9: 1732 };
   if (name === "menu") { screen = "menu"; t = 3.2; }
   else if (name === "contracts") { screen = "contracts"; sel = 7; t = 2.0; }
   else if (name === "refits") { screen = "refits"; refitSel = 8; t = 2.0; }
