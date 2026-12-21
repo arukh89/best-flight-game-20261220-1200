@@ -40,7 +40,7 @@ export function newFlight(contractId, refitIds = [], seed = 7) {
     throttle: 0.72, fuel: 100 * stats.fuel, hull: 100 * stats.hull,
     gatesHit: 0, dropped: false, dropScore: 0, cargo: null,
     landed: false, crashed: false, done: false, stall: false,
-    thermalTime: 0, glideTime: 0, events: [],
+    thermalTime: 0, glideTime: 0, events: [], trace: [], traceT: 0,
   };
 }
 
@@ -84,6 +84,8 @@ export function step(f, input, dt) {
 
   f.x += f.vx * dt * 3.1;
   f.y += f.vy * dt * 3.1;
+  f.traceT += dt;
+  if (f.traceT >= 0.5) { f.traceT = 0; f.trace.push([f.t, f.y, f.vx]); }
   f.fuel = Math.max(0, f.fuel - dt * (0.32 + f.throttle * 0.85) / f.stats.fuel);
   if (f.fuel <= 0) f.throttle = 0;
 

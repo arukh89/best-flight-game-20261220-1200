@@ -23,7 +23,7 @@ function text(ctx, s, x, y, size, color = CREAM, align = "left", weight = 700, f
   ctx.font = `${weight} ${size}px ${font}`; ctx.fillText(s, x, y); ctx.restore();
 }
 
-export function drawBackdrop(ctx, img, camX, t) {
+export function drawBackdrop(ctx, img, camX, t, tint = null) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, "#f7c873"); g.addColorStop(0.55, "#f2a65e"); g.addColorStop(1, "#b5522e");
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -43,6 +43,7 @@ export function drawBackdrop(ctx, img, camX, t) {
     ctx.beginPath(); ctx.arc(x, y, 1.6 + (i % 3), 0, 6.29); ctx.fill();
   }
   ctx.restore();
+  if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, W, H); }
 }
 
 // Foreground cliff strata scrolling faster than the backdrop.
@@ -333,7 +334,7 @@ export function drawHUD(ctx, f, save) {
 }
 
 export function drawFlight(ctx, img, f, save, t) {
-  const camX = Math.max(0, f.x - 330);
+  const camX = Math.max(0, f.x - 380);
   drawBackdrop(ctx, img, camX, t);
   const sx = (wx) => wx - camX;
   const sy = (wy) => H - 120 - wy * 0.62;
@@ -341,7 +342,7 @@ export function drawFlight(ctx, img, f, save, t) {
   drawCliffs(ctx, camX);
   f.world.gates.forEach((g, i) => {
     if (sx(g.x) > -180 && sx(g.x) < W + 180)
-      drawRing(ctx, sx(g.x), sy(g.y), 74, g.hit, t, g.hit ? "GATE ✓" : `THERMAL GATE ${i + 1}`);
+      drawRing(ctx, sx(g.x), sy(g.y), 94, g.hit, t, g.hit ? "GATE ✓" : `THERMAL GATE ${i + 1}`);
   });
   for (const d of f.world.devils) {
     const dx = sx(d.x + Math.sin(f.t * 0.5 + d.phase) * d.sway);
@@ -361,54 +362,86 @@ export function drawFlight(ctx, img, f, save, t) {
   // plane shadow on the gorge floor
   ctx.save(); ctx.fillStyle = "rgba(30,12,4,.35)";
   ctx.beginPath(); ctx.ellipse(sx(f.x), H - 78, 86, 13, 0, 0, 6.29); ctx.fill(); ctx.restore();
-  drawBiplane(ctx, sx(f.x), sy(f.y), f.pitch, t, 1.06, f.throttle);
+  drawBiplane(ctx, sx(f.x), sy(f.y), f.pitch, t, 1.42, f.throttle);
   drawHUD(ctx, f, save);
 }
 
 export function drawMenu(ctx, img, save, t, staged) {
   drawBackdrop(ctx, img, t * 26, t);
   drawCliffs(ctx, t * 26);
-  drawRing(ctx, 906, 232, 82, false, t, "THERMAL GATE");
-  drawVillage(ctx, 1096, t, false, 0);
-  drawBiplane(ctx, 468, 356 + Math.sin(t * 1.4) * 10, 0.1, t, 1.62, 0.8);
-  panel(ctx, 44, 36, 640, 196, 0.78);
-  text(ctx, "SAFFRON GORGE POST", 72, 86, 47, CREAM);
-  text(ctx, "Ride the thermals. Drop the mail. Kiss the cliff strip.", 72, 128, 19, "#ffcf87", "left", 600);
-  text(ctx, `${DEPTH.contracts} contracts · ${DEPTH.gates} thermal gates · ${DEPTH.strips} cliff strips`, 72, 166, 19, TEAL, "left", 800, "Arial");
-  text(ctx, `${DEPTH.refits} refits · ${DEPTH.feats} feats · golden-hour gorge`, 72, 196, 19, TEAL, "left", 800, "Arial");
-  panel(ctx, 44, 496, 640, 190, 0.82);
-  text(ctx, "HOW TO FLY", 72, 526, 17, GOLD, "left", 800, "Arial");
-  const lines = [
-    "↑ / ↓  pitch      ← / →  throttle      SPACE  drop cargo",
-    "Mouse steers too — hold to climb, release to glide.",
-    "Thermals lift you free; fuel is for the impatient.",
-    "Thread 3 gates, bullseye the village, land slow.",
+  // ring + village ahead, hero biplane large in frame (brief: aircraft in
+  // frame, instruments lit, target ring ahead, HUD alt/speed/heading)
+  drawRing(ctx, 1006, 344, 92, false, t, "THERMAL GATE");
+  drawBiplane(ctx, 600, 372 + Math.sin(t * 1.4) * 9, 0.1, t, 1.95, 0.8);
+  // title block top-left, clear of the hero wing
+  panel(ctx, 36, 30, 560, 168, 0.8);
+  text(ctx, "SAFFRON", 62, 72, 54, CREAM);
+  text(ctx, "GORGE POST", 62, 124, 54, GOLD);
+  text(ctx, "Ride the thermals. Drop the mail. Kiss the cliff strip.", 62, 168, 17, "#ffcf87", "left", 600);
+  // depth as a working list, right side
+  panel(ctx, 956, 30, 288, 150, 0.82);
+  text(ctx, "THE POST RUN", 978, 56, 16, GOLD, "left", 800, "Arial");
+  const depth = [
+    [`${DEPTH.contracts}`, "contracts"], [`${DEPTH.gates}`, "thermal gates"],
+    [`${DEPTH.strips}`, "cliff strips"], [`${DEPTH.refits} · ${DEPTH.feats}`, "refits · feats"],
   ];
-  lines.forEach((l, i) => text(ctx, l, 72, 560 + i * 30, 17.5, CREAM, "left", 600, "Arial"));
-  panel(ctx, 724, 496, 512, 190, 0.82);
-  text(ctx, "POST OFFICE", 752, 526, 17, GOLD, "left", 800, "Arial");
-  text(ctx, `coins ${save.coins} · delivered ${save.delivered}/${DEPTH.contracts}`, 752, 560, 18, CREAM, "left", 700, "Arial");
-  text(ctx, `feats ${save.feats.length}/${DEPTH.feats} · refits fitted ${save.refits.length}`, 752, 592, 18, CREAM, "left", 700, "Arial");
-  text(ctx, "ENTER  contracts      R  refit hangar", 752, 634, 19, TEAL, "left", 800, "Arial");
-  text(ctx, "or click a button below", 752, 662, 14, "#ffcf87", "left", 600, "Arial");
+  depth.forEach(([n, l], i) => {
+    const y = 88 + i * 26;
+    text(ctx, n, 978, y, 19, TEAL, "left", 800, "Arial");
+    text(ctx, l, 1062, y, 16, CREAM, "left", 600, "Arial");
+  });
+  // lit instrument strip along the bottom (alt / speed / heading + bars)
+  panel(ctx, 36, 548, 1208, 142, 0.88);
+  gauge(ctx, 122, 618, 52, "ALTITUDE FT", "1775", 0.55, AMBER);
+  gauge(ctx, 252, 618, 52, "SPEED KT", "91", 0.54, TEAL);
+  gauge(ctx, 382, 618, 52, "HEADING °", "101", 0.28, "#ff8a5c");
+  text(ctx, "HOW TO FLY", 478, 580, 16, GOLD, "left", 800, "Arial");
+  const lines = [
+    "↑ / ↓ pitch    ← / → throttle    SPACE drop cargo",
+    "Mouse steers — hold to climb, release to glide.",
+    "Thermals lift you free; fuel is for the impatient.",
+  ];
+  lines.forEach((l, i) => text(ctx, l, 478, 604 + i * 26, 16.5, CREAM, "left", 600, "Arial"));
+  text(ctx, `POST OFFICE · coins ${save.coins} · delivered ${save.delivered}/${DEPTH.contracts} · feats ${save.feats.length}/${DEPTH.feats}`,
+    478, 680, 14, "#ffcf87", "left", 700, "Arial");
+  text(ctx, "ENTER", 1010, 596, 30, TEAL, "left", 800, "Arial");
+  text(ctx, "contracts", 1010, 628, 17, CREAM, "left", 700, "Arial");
+  text(ctx, "R  refit hangar", 1010, 662, 19, GOLD, "left", 800, "Arial");
   if (staged) text(ctx, "", 0, 0, 1);
 }
 
 export function drawContracts(ctx, img, save, sel, t) {
-  drawBackdrop(ctx, img, 400, t); drawCliffs(ctx, 400);
-  panel(ctx, 36, 28, 1208, 664, 0.9);
-  text(ctx, "CONTRACT BOARD — 14 POST RUNS", 64, 62, 30, CREAM);
-  text(ctx, "↑↓ choose · ENTER fly · R refits · ESC back", 1216, 62, 16, "#ffcf87", "right", 700, "Arial");
+  drawBackdrop(ctx, img, 400, t, "rgba(46,20,66,.38)"); drawCliffs(ctx, 400);
+  panel(ctx, 30, 24, 1220, 672, 0.92);
+  text(ctx, "CONTRACT BOARD", 58, 58, 38, CREAM);
+  text(ctx, "14 POST RUNS · 42 THERMAL GATES · 10 CLIFF STRIPS", 58, 94, 17, TEAL, "left", 800, "Arial");
+  text(ctx, "↑↓ choose · ENTER fly · R refits · ESC back", 1222, 58, 16, "#ffcf87", "right", 700, "Arial");
   CONTRACTS.forEach((c, i) => {
     const col = i < 7 ? 0 : 1, row = i % 7;
-    const x = 64 + col * 596, y = 104 + row * 80;
-    if (i === sel) { ctx.fillStyle = "rgba(242,182,79,.22)"; rr(ctx, x - 12, y - 8, 572, 72, 12); ctx.fill();
-      ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.stroke(); }
+    const x = 58 + col * 606, y = 122 + row * 66;
+    if (i === sel) { ctx.fillStyle = "rgba(242,182,79,.24)"; rr(ctx, x - 12, y - 6, 586, 60, 12); ctx.fill();
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 2.4; ctx.stroke(); }
     const done = save.best[c.id];
-    text(ctx, `${String(i + 1).padStart(2, "0")}  ${c.name}`, x, y + 14, 19, i === sel ? "#fff" : CREAM);
-    text(ctx, `${STRIPS[c.from].name} → ${STRIPS[c.to].name} · ${c.cargo} · w${c.wind} · par ${c.par}s · ${c.reward}c`,
-      x, y + 42, 13.5, "#ffcf87", "left", 600, "Arial");
-    text(ctx, done ? `★ ${done}` : "·", x + 548, y + 14, 16, TEAL, "right", 800, "Arial");
+    text(ctx, `${String(i + 1).padStart(2, "0")}`, x, y + 16, 20, GOLD, "left", 800, "Arial");
+    text(ctx, c.name, x + 44, y + 16, 21, i === sel ? "#fff" : CREAM);
+    text(ctx, `${STRIPS[c.from].name} → ${STRIPS[c.to].name} · ${c.cargo}`,
+      x + 44, y + 42, 15, "#ffcf87", "left", 600, "Arial");
+    text(ctx, done ? `★ ${done}` : `${c.reward}c`, x + 562, y + 16, 17, TEAL, "right", 800, "Arial");
+  });
+  // selected contract detail band: the working numbers, big
+  const c = CONTRACTS[sel];
+  panel(ctx, 46, 592, 1188, 88, 0.95);
+  text(ctx, c.name.toUpperCase(), 70, 620, 24, GOLD);
+  const stats = [
+    [`${STRIPS[c.from].name} → ${STRIPS[c.to].name}`, "route"],
+    [`wind ${c.wind} kt`, "crosswind"], [`devils ${c.devils}`, "dust devils"],
+    [`par ${c.par}s`, "par time"], [`${c.reward} coins`, "reward"],
+  ];
+  text(ctx, stats[0][0], 70, 652, 17, CREAM, "left", 700, "Arial");
+  stats.slice(1).forEach(([v, l], i) => {
+    const x = 560 + i * 172;
+    text(ctx, v, x, 646, 20, CREAM, "left", 800, "Arial");
+    text(ctx, l, x, 670, 12, "#ffcf87", "left", 600, "Arial");
   });
 }
 
@@ -431,12 +464,45 @@ export function drawRefits(ctx, img, save, sel, t) {
 }
 
 export function drawDebrief(ctx, img, f, result, save, t, newFeats) {
-  drawBackdrop(ctx, img, f.x * 0.4, t); drawCliffs(ctx, f.x * 0.4);
-  drawBiplane(ctx, 330, 300, 0.04, t, 1.35, 0.4);
-  panel(ctx, 600, 70, 620, 580, 0.92);
+  drawBackdrop(ctx, img, f.x * 0.4, t, "rgba(8,42,52,.42)"); drawCliffs(ctx, f.x * 0.4);
   const c = f.world.contract;
-  text(ctx, f.landed ? "DELIVERED!" : "DOWN IN THE GORGE", 910, 118, 38, f.landed ? CREAM : "#ff8a76", "center");
-  text(ctx, c.name, 910, 158, 19, "#ffcf87", "center", 600);
+  // left: flight-recorder trace + giant grade + plane on the strip
+  panel(ctx, 36, 36, 560, 648, 0.92);
+  text(ctx, "FLIGHT RECORDER", 64, 70, 24, GOLD, "left", 800, "Arial");
+  text(ctx, `${c.name} · ${f.t.toFixed(0)}s flown`, 64, 100, 16, "#ffcf87", "left", 600, "Arial");
+  // trace graph: altitude (amber) + speed (teal) over time
+  const gx = 72, gy = 140, gw = 488, gh = 210;
+  ctx.fillStyle = "rgba(10,6,2,.75)"; rr(ctx, gx, gy, gw, gh, 10); ctx.fill();
+  ctx.strokeStyle = "rgba(242,182,79,.5)"; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.strokeStyle = "rgba(255,243,214,.16)";
+  for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(gx, gy + gh * i / 4); ctx.lineTo(gx + gw, gy + gh * i / 4); ctx.stroke(); }
+  const trace = (f.trace && f.trace.length > 1) ? f.trace : [[0, 240, 34], [Math.max(1, f.t), f.y, f.vx]];
+  const tMax = Math.max(1, trace[trace.length - 1][0]);
+  const line = (idx, max, col) => {
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.beginPath();
+    trace.forEach(([tt, yy, vv], i) => {
+      const v = idx === 1 ? yy : vv;
+      const px = gx + 12 + (gw - 24) * tt / tMax;
+      const py = gy + gh - 14 - (gh - 28) * Math.min(1, Math.max(0, v / max));
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  };
+  line(1, 780, AMBER); line(2, 78, TEAL);
+  text(ctx, "— altitude", gx + 16, gy + 24, 15, AMBER, "left", 800, "Arial");
+  text(ctx, "— speed", gx + 140, gy + 24, 15, TEAL, "left", 800, "Arial");
+  text(ctx, `gates ${f.gatesHit}/3 · drop ${f.dropScore}/100 · thermal ${f.thermalTime.toFixed(0)}s`,
+    64, 382, 17, CREAM, "left", 700, "Arial");
+  const grade = !f.landed ? "F" : result.total > 1500 ? "S" : result.total > 1150 ? "A"
+    : result.total > 850 ? "B" : result.total > 550 ? "C" : "D";
+  text(ctx, grade, 150, 492, 150, grade === "F" ? "#ff8a76" : GOLD, "center", 800, "Georgia,serif");
+  text(ctx, f.landed ? result.medal : "DOWN", 150, 586, 22, CREAM, "center", 800, "Arial");
+  drawStrip(ctx, 360, "");
+  drawBiplane(ctx, 392, 548, 0.02, t, 0.88, 0.25);
+  // right: score ledger
+  panel(ctx, 628, 36, 616, 648, 0.92);
+  text(ctx, f.landed ? "DELIVERED!" : "DOWN IN THE GORGE", 936, 88, 44, f.landed ? CREAM : "#ff8a76", "center");
+  text(ctx, `${STRIPS[c.from].name} → ${STRIPS[c.to].name} · ${c.cargo}`, 936, 128, 17, "#ffcf87", "center", 600, "Arial");
   if (f.landed) {
     const rows = [
       ["Thermal gates", `${f.gatesHit}/3`, result.parts.gates],
@@ -448,18 +514,17 @@ export function drawDebrief(ctx, img, f, result, save, t, newFeats) {
       ["Contract reward", c.cargo, c.reward],
     ];
     rows.forEach(([a, b, v], i) => {
-      const y = 206 + i * 42;
-      text(ctx, a, 648, y, 18, CREAM); text(ctx, b, 930, y, 16, "#ffcf87", "center", 600, "Arial");
-      text(ctx, `+${v}`, 1172, y, 18, TEAL, "right", 800, "Arial");
+      const y = 182 + i * 46;
+      text(ctx, a, 676, y, 20, CREAM); text(ctx, b, 950, y, 17, "#ffcf87", "center", 600, "Arial");
+      text(ctx, `+${v}`, 1196, y, 20, TEAL, "right", 800, "Arial");
     });
-    text(ctx, `SCORE ${result.total}   ·   ${result.medal}`, 910, 522, 30, GOLD, "center", 800, "Arial");
+    text(ctx, `SCORE ${result.total}`, 936, 540, 42, GOLD, "center", 800, "Arial");
   } else {
     text(ctx, `The mail went ${f.crashWhy === "river" ? "into the river" : f.crashWhy === "dark" ? "into the dark" : f.crashWhy === "overshoot" ? "past the strip" : "down with the hull"}.`,
-      910, 230, 19, CREAM, "center", 600, "Arial");
-    text(ctx, `gates ${f.gatesHit}/3 · drop ${f.dropScore} · ${f.t.toFixed(0)}s flown`, 910, 272, 17, "#ffcf87", "center", 600, "Arial");
-    text(ctx, "Ride a thermal, slow down, flare late.", 910, 330, 18, TEAL, "center", 700, "Arial");
+      936, 220, 20, CREAM, "center", 600, "Arial");
+    text(ctx, "Ride a thermal, slow down, flare late.", 936, 290, 20, TEAL, "center", 700, "Arial");
   }
-  if (newFeats.length) text(ctx, "★ " + newFeats.join("  ·  ★ "), 910, 566, 16, TEAL, "center", 800, "Arial");
-  text(ctx, "ENTER contracts · R refits · ESC menu", 910, 606, 17, "#ffcf87", "center", 700, "Arial");
-  text(ctx, `coins ${save.coins} · feats ${save.feats.length}/${FEATS.length}`, 910, 634, 15, CREAM, "center", 600, "Arial");
+  if (newFeats.length) text(ctx, "★ " + newFeats.join("  ·  ★ "), 936, 592, 17, TEAL, "center", 800, "Arial");
+  text(ctx, "ENTER contracts · R refits · ESC menu", 936, 626, 17, "#ffcf87", "center", 700, "Arial");
+  text(ctx, `coins ${save.coins} · feats ${save.feats.length}/${FEATS.length}`, 936, 654, 15, CREAM, "center", 600, "Arial");
 }
