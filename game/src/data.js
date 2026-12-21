@@ -47,6 +47,7 @@ export const REFITS = [
 ].map(([part, name, stat], i) => ({
   id: i, part, name, stat, tier: (i % 3) + 1,
   cost: 30 + (i % 3) * 55 + Math.floor(i / 3) * 8, bonus: 0.06 * ((i % 3) + 1),
+  hours: 2 + (i % 3) * 3 + Math.floor(i / 3),
 }));
 
 // 28 feats, each a checkable sim event.

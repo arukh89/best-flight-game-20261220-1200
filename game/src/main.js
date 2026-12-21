@@ -1,11 +1,15 @@
 // Saffron Gorge Post — game shell: screens, input, save, feats, audio synth.
 import { CONTRACTS, REFITS, FEATS } from "./data.js";
 import { newFlight, step, score, autopilot } from "./sim.js";
-import { W, H, drawMenu, drawContracts, drawRefits, drawFlight, drawDebrief } from "./render.js";
+import { W, H, drawMenu, drawContracts, drawRefits, drawFlight, drawDebrief, drawCockpit } from "./render.js";
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
-const img = new Image(); img.src = "assets/gorge.jpg";
+const img = {};
+for (const k of ["gorge", "hero", "cockpit", "hangar", "dusk", "crew"]) {
+  img[k] = new Image();
+  img[k].src = "assets/" + k + (k === "hero" ? ".png" : ".jpg");
+}
 const params = new URLSearchParams(location.search);
 const shot = params.get("shot");
 
@@ -15,11 +19,11 @@ function load() {
     const s = JSON.parse(localStorage.getItem("saffron-gorge-post") || "null");
     if (s && s.coins !== undefined) return s;
   } catch (e) { /* fresh save below */ }
-  return { coins: 120, owned: [], refits: [], feats: [], best: {}, delivered: 0 };
+  return { coins: 120, owned: [], refits: [], feats: [], best: {}, delivered: 0, hangarHours: 0, surfaces: { wing: 100, body: 100, tail: 100 } };
 }
 function persist() { try { localStorage.setItem("saffron-gorge-post", JSON.stringify(save)); } catch (e) {} }
 
-let screen = "menu", sel = 0, refitSel = 0, flight = null, result = null, newFeats = [];
+let screen = "menu", sel = 0, refitSel = 0, flight = null, result = null, newFeats = [], cockpitView = false;
 const keys = {};
 let mouseDown = false, mouseY = H / 2, t = 0, last = performance.now();
 
@@ -75,7 +79,7 @@ function finishFlight() {
     blip(660, 0.3); setTimeout(() => blip(880, 0.4), 140);
   } else blip(140, 0.5, "triangle", 0.16);
   if (save.owned.length >= 7) awardFeat("Refit Collector");
-  persist(); screen = "debrief";
+  save.surfaces = { ...f.surfaces }; persist(); screen = "debrief";
 }
 
 function input() {
@@ -108,7 +112,7 @@ function frame(now) {
   if (screen === "menu") drawMenu(ctx, img, save, t, false);
   else if (screen === "contracts") drawContracts(ctx, img, save, sel, t);
   else if (screen === "refits") drawRefits(ctx, img, save, refitSel, t);
-  else if (screen === "fly" && flight) drawFlight(ctx, img, flight, save, t);
+  else if (screen === "fly" && flight) (cockpitView ? drawCockpit : drawFlight)(ctx, img, flight, save, t);
   else if (screen === "debrief" && flight) drawDebrief(ctx, img, flight, result, save, t, newFeats);
   requestAnimationFrame(frame);
 }
@@ -133,12 +137,14 @@ addEventListener("keydown", (e) => {
     if (e.code === "ArrowRight") refitSel = (refitSel + 7) % REFITS.length;
     if (e.code === "ArrowLeft") refitSel = (refitSel + REFITS.length - 7) % REFITS.length;
     if (e.code === "Enter") buyRefit(refitSel);
+    if (e.code === "KeyT") repairSurfaces();
     if (e.code === "Escape") screen = "menu";
   } else if (screen === "debrief") {
     if (e.code === "Enter") screen = "contracts";
     if (e.code === "KeyR") screen = "refits";
     if (e.code === "Escape") screen = "menu";
   } else if (screen === "fly" && e.code === "Escape") screen = "menu";
+  else if (screen === "fly" && e.code === "KeyC") cockpitView = !cockpitView;
 });
 addEventListener("keyup", (e) => { keys[e.code] = false; });
 canvas.addEventListener("mousedown", (e) => { mouseDown = true; mouseY = e.offsetY; ensureAudio(); click(e); });
@@ -162,39 +168,61 @@ function buyRefit(id) {
   const f = REFITS[id];
   if (!save.owned.includes(id)) {
     if (save.coins < f.cost) { blip(180, 0.2, "square", 0.07); return; }
-    save.coins -= f.cost; save.owned.push(id);
+    save.coins -= f.cost; save.owned.push(id); save.hangarHours = (save.hangarHours || 0) + f.hours;
   }
   // one fitted per part: replace the same part's previous tier
   save.refits = save.refits.filter((r) => REFITS[r].part !== f.part);
   save.refits.push(id); persist(); blip(880, 0.2);
 }
 
+function repairSurfaces() {
+  const s = save.surfaces || { wing: 100, body: 100, tail: 100 };
+  const dmg = (100 - s.wing) + (100 - s.body) + (100 - s.tail);
+  const cost = Math.ceil(dmg * 0.6);
+  if (dmg < 1 || save.coins < cost) { blip(180, 0.2, "square", 0.07); return; }
+  save.coins -= cost; save.hangarHours = (save.hangarHours || 0) + Math.ceil(dmg / 12);
+  save.surfaces = { wing: 100, body: 100, tail: 100 }; persist(); blip(880, 0.25);
+}
+
 // Staged screenshot states: real sim flown by the autopilot to a moment.
 function stage(name) {
   save.coins = 486; save.delivered = 8; save.feats = FEATS.slice(0, 9);
   save.owned = [0, 3, 6, 9, 12, 15, 18]; save.refits = [2, 5, 8, 11];
+  save.hangarHours = 37; save.surfaces = { wing: 86, body: 94, tail: 78 };
   save.best = { 0: 1385, 1: 1571, 2: 1461, 3: 1584, 4: 1623, 5: 1722, 7: 1892, 9: 1732 };
   if (name === "menu") { screen = "menu"; t = 3.2; }
   else if (name === "contracts") { screen = "contracts"; sel = 7; t = 2.0; }
   else if (name === "refits") { screen = "refits"; refitSel = 8; t = 2.0; }
-  else if (name === "fly" || name === "drop" || name === "debrief") {
+  else if (name === "fly" || name === "drop" || name === "debrief" || name === "cockpit" || name === "chase") {
     flight = newFlight(7, save.refits, 7);
     const stopX = name === "fly" ? flight.world.gates[0].x - 520
       : name === "drop" ? flight.world.dropX - 640 : Infinity;
     let guard = 0;
-    while (!flight.done && flight.x < stopX && guard++ < 60 * 300) step(flight, autopilot(flight), 1 / 60);
+    if (name === "chase") {
+      // chase action moment: gate-2 banner, rival ahead, dust devils + storm in frame
+      while (!flight.done && flight.t < 26.4 && guard++ < 60 * 300)
+        step(flight, autopilot(flight), 1 / 60);
+    } else if (name === "cockpit") {
+      // stage the action moment: cargo just away, devil storm, rival near
+      while (!flight.done && !flight.events.includes("drop-launch") && guard++ < 60 * 300)
+        step(flight, autopilot(flight), 1 / 60);
+      for (let i = 0; i < 24 && !flight.done; i++) step(flight, autopilot(flight), 1 / 60);
+    } else
+      while (!flight.done && flight.x < stopX && guard++ < 60 * 300) step(flight, autopilot(flight), 1 / 60);
     t = flight.t;
     if (name === "debrief") { result = score(flight); newFeats = ["Eagle Post Arrival", "Thermal Surfer"]; screen = "debrief"; }
-    else screen = "fly";
+    else { screen = "fly"; cockpitView = name === "cockpit"; }
   }
   const draw = () => {
     if (screen === "menu") drawMenu(ctx, img, save, t, true);
     else if (screen === "contracts") drawContracts(ctx, img, save, sel, t);
     else if (screen === "refits") drawRefits(ctx, img, save, refitSel, t);
     else if (screen === "debrief") drawDebrief(ctx, img, flight, result, save, t, newFeats);
-    else drawFlight(ctx, img, flight, save, t);
+    else (cockpitView ? drawCockpit : drawFlight)(ctx, img, flight, save, t);
   };
-  if (img.complete && img.naturalWidth) draw(); else img.onload = draw;
+  const pending = Object.values(img).filter((i) => !(i.complete && i.naturalWidth));
+  if (!pending.length) draw();
+  else { let n = pending.length; pending.forEach((i) => { i.onload = i.onerror = () => { if (--n === 0) draw(); }; }); }
   window.__SGP = { screen, flight, save, ready: true };
 }
 if (shot) stage(shot);

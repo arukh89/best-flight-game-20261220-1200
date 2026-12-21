@@ -1,5 +1,6 @@
-// Canvas renderer: painterly gorge backdrop + layered procedural cliffs,
-// a big glossy cream-and-red biplane, thermal rings and an analog HUD.
+// Canvas renderer v3: painterly generated scenes per mode (gorge cover,
+// cockpit, hangar, dusk strip) + painterly hero biplane sprite (one angle,
+// chroma-keyed) with living sim overlays: rings, HUD, recorder trace.
 import { CONTRACTS, STRIPS, REFITS, FEATS, DEPTH } from "./data.js";
 
 export const W = 1280, H = 720;
@@ -23,7 +24,8 @@ function text(ctx, s, x, y, size, color = CREAM, align = "left", weight = 700, f
   ctx.font = `${weight} ${size}px ${font}`; ctx.fillText(s, x, y); ctx.restore();
 }
 
-export function drawBackdrop(ctx, img, camX, t, tint = null) {
+export function drawBackdrop(ctx, A, camX, t, tint = null) {
+  const img = A && A.gorge ? A.gorge : A;
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, "#f7c873"); g.addColorStop(0.55, "#f2a65e"); g.addColorStop(1, "#b5522e");
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -116,13 +118,39 @@ function drawDevil(ctx, x, t, phase) {
   ctx.save(); ctx.translate(x, H - 96);
   for (let i = 0; i < 9; i++) {
     const yy = -i * 44, sway = Math.sin(t * 5 + phase + i * 0.8) * (8 + i * 5);
-    ctx.fillStyle = `rgba(214,150,90,${0.34 - i * 0.028})`;
-    ctx.beginPath(); ctx.ellipse(sway, yy, 20 + i * 9, 24, 0.25, 0, 6.29); ctx.fill();
+    ctx.fillStyle = `rgba(196,116,52,${0.62 - i * 0.05})`;
+    ctx.beginPath(); ctx.ellipse(sway, yy, 26 + i * 11, 27, 0.25, 0, 6.29); ctx.fill();
   }
-  text(ctx, "DUST DEVIL", 0, -430, 14, "#ffd9a0", "center", 800, "Arial");
+  text(ctx, "DUST DEVIL", 0, -438, 17, "#ffd9a0", "center", 900, "Arial");
   ctx.restore();
 }
 
+// Giant event banner from real sim state (gate/drop/storm/rival).
+export function drawBanner(ctx, f) {
+  if (!f.banner || f.t > f.banner.until) return false;
+  ctx.save(); ctx.textAlign = "center";
+  ctx.font = "900 64px Arial"; ctx.lineWidth = 12;
+  ctx.strokeStyle = "rgba(42,16,4,.88)"; ctx.strokeText(f.banner.text, 640, 150);
+  const g = ctx.createLinearGradient(0, 112, 0, 182);
+  g.addColorStop(0, "#fff3d6"); g.addColorStop(1, "#ffb84d");
+  ctx.fillStyle = g; ctx.fillText(f.banner.text, 640, 150);
+  ctx.font = "800 22px Arial"; ctx.lineWidth = 7;
+  ctx.strokeText(f.banner.sub, 640, 192); ctx.fillStyle = "#aef3e8";
+  ctx.fillText(f.banner.sub, 640, 192); ctx.restore();
+  return true;
+}
+// Dust-storm weather: dark veil + driving grit streaks, from sim storm flag.
+export function drawStorm(ctx, f, t) {
+  if (!f.storm) return;
+  ctx.save(); ctx.fillStyle = "rgba(58,32,18,.34)"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(255,214,160,.55)"; ctx.lineWidth = 2.4; ctx.lineCap = "round";
+  for (let i = 0; i < 90; i++) {
+    const x = ((i * 149 - t * 900) % (W + 160) + W + 160) % (W + 160) - 80;
+    const y = (i * 83 + Math.sin(t * 3 + i) * 22) % H;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 46, y + 13); ctx.stroke();
+  }
+  ctx.restore();
+}
 function drawVillage(ctx, x, t, dropped, score) {
   ctx.save(); ctx.translate(x, H - 96);
   // target rings on the terrace
@@ -237,6 +265,39 @@ export function drawBiplane(ctx, x, y, pitch, t, scale = 1, throttle = 0.7) {
   ctx.beginPath(); ctx.moveTo(-96, 2); ctx.quadraticCurveTo(-40, -27, 60, -27); ctx.stroke();
   ctx.restore();
 }
+// Painterly hero sprite (generated, chroma-keyed, one angle — not 3D).
+// Living overlay: pitch from sim, bob, prop-blur disc + speed streaks.
+export function drawHero(ctx, A, x, y, w, pitch, t, throttle = 0.7) {
+  const img = A && A.hero;
+  if (!img || !img.complete || !img.naturalWidth) { drawBiplane(ctx, x, y, pitch, t, w / 460, throttle); return; }
+  const h = w * img.naturalHeight / img.naturalWidth;
+  ctx.save(); ctx.translate(x, y + Math.sin(t * 2.2) * 4); ctx.rotate(-pitch * 0.55);
+  ctx.shadowColor = "rgba(40,14,2,.45)"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  // prop blur at the nose (right side of sprite), speed from throttle
+  const nx = w * 0.435, ny = h * 0.02;
+  ctx.save(); ctx.translate(nx, ny); ctx.rotate(Math.sin(t * 40) * 0.06);
+  ctx.fillStyle = `rgba(50,26,10,${0.10 + throttle * 0.14})`;
+  ctx.beginPath(); ctx.ellipse(0, 0, w * 0.018, h * 0.34, 0, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "rgba(255,240,210,.5)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, 0, w * 0.018, h * 0.34, 0, 0, 6.29); ctx.stroke(); ctx.restore();
+  // speed streaks trailing the tail
+  ctx.strokeStyle = "rgba(255,240,205,.55)"; ctx.lineWidth = 3; ctx.lineCap = "round";
+  for (let i = 0; i < 5; i++) {
+    const sy = -h * 0.22 + i * h * 0.11, len = w * (0.10 + throttle * 0.16) * (1 - Math.abs(i - 2) * 0.16);
+    const off = (t * 620 + i * 97) % (w * 0.3);
+    ctx.beginPath(); ctx.moveTo(-w / 2 - off * 0.4, sy); ctx.lineTo(-w / 2 - off * 0.4 - len, sy); ctx.stroke();
+  }
+  ctx.restore();
+}
+function sceneBg(ctx, A, key, tint = null) {
+  const img = A && A[key];
+  if (img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, W, H);
+  else drawBackdrop(ctx, A, 0, 0);
+  if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, W, H); }
+}
+
 function wing(ctx, cx, cy, w, h, dark, light) {
   const g = ctx.createLinearGradient(cx, cy - h / 2, cx, cy + h / 2);
   g.addColorStop(0, light); g.addColorStop(0.5, dark); g.addColorStop(1, "#7e2010");
@@ -273,6 +334,92 @@ function gauge(ctx, x, y, r, label, value, frac, color) {
   ctx.save(); ctx.fillStyle = "rgba(28,16,6,.82)"; rr(ctx, -24, -r * 0.62, 48, 22, 6); ctx.fill(); ctx.restore();
   text(ctx, value, 0, -r * 0.42, 17, CREAM, "center", 800, "Arial");
   ctx.restore();
+}
+
+
+// Gorge minimap: winding river, 10 cliff strips, gates/drop/strip of the
+// current contract and the plane's live position. Real sim state.
+export function drawMinimap(ctx, f, x, y, w, h) {
+  ctx.save();
+  ctx.fillStyle = "rgba(24,38,30,.92)"; rr(ctx, x, y, w, h, 12); ctx.fill();
+  ctx.strokeStyle = "rgba(242,182,79,.8)"; ctx.lineWidth = 1.6; ctx.stroke();
+  // cliff shading bands
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = `rgba(190,110,55,${0.10 + i * 0.03})`;
+    ctx.beginPath();
+    ctx.moveTo(x, y + h * (0.12 + i * 0.18));
+    for (let px = 0; px <= w; px += 24)
+      ctx.lineTo(x + px, y + h * (0.12 + i * 0.18) + Math.sin(px * 0.02 + i * 2) * 7);
+    ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill();
+  }
+  // river: the route the mail flies
+  const riverY = (fx) => y + h * 0.52 + Math.sin(fx * 9.4) * h * 0.20 + Math.sin(fx * 23) * h * 0.05;
+  ctx.strokeStyle = "#37d6c8"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.beginPath();
+  for (let px = 0; px <= w - 16; px += 8) {
+    const fx = px / (w - 16);
+    if (px === 0) ctx.moveTo(x + 8 + px, riverY(fx)); else ctx.lineTo(x + 8 + px, riverY(fx));
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,240,.75)"; ctx.lineWidth = 2; ctx.stroke();
+  const mx = (fx) => x + 8 + (w - 16) * Math.max(0, Math.min(1, fx));
+  // all 10 cliff strips as named ticks along the gorge
+  STRIPS.forEach((st, i) => {
+    const fx = i / (STRIPS.length - 1), px = mx(fx), py = riverY(fx) + (i % 2 ? -26 : 26);
+    ctx.fillStyle = "#ffd977"; ctx.beginPath(); ctx.arc(px, py, 4, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = "rgba(255,217,119,.55)"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, riverY(fx)); ctx.stroke();
+  });
+  // contract gates / drop / destination strip on the river
+  f.world.gates.forEach((g, i) => {
+    const fx = g.x / f.world.stripX;
+    ctx.strokeStyle = g.hit ? "#2effa8" : AMBER; ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.arc(mx(fx), riverY(fx), 9, 0, 6.29); ctx.stroke();
+    text(ctx, "G" + (i + 1), mx(fx), riverY(fx) - 20, 11, CREAM, "center", 800, "Arial");
+  });
+  const dfx = f.world.dropX / f.world.stripX;
+  ctx.fillStyle = f.dropped ? "#2effa8" : "#ff6a4d";
+  ctx.beginPath(); ctx.arc(mx(dfx), riverY(dfx), 7, 0, 6.29); ctx.fill();
+  text(ctx, "DROP", mx(dfx), riverY(dfx) + 22, 11, CREAM, "center", 800, "Arial");
+  text(ctx, "STRIP", mx(1) - 26, riverY(1) - 22, 11, CREAM, "right", 800, "Arial");
+  // plane, live
+  const pfx = f.x / f.world.stripX, px = mx(pfx), py = riverY(pfx);
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#c93a22"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(px + 13, py); ctx.lineTo(px - 9, py - 8); ctx.lineTo(px - 4, py); ctx.lineTo(px - 9, py + 8);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  text(ctx, "GORGE MAP · 10 CLIFF STRIPS", x + 14, y + 18, 13, GOLD, "left", 800, "Arial");
+  text(ctx, `${STRIPS[f.world.contract.from].name} → ${STRIPS[f.world.contract.to].name}`,
+    x + w - 14, y + h - 15, 12.5, "#ffcf87", "right", 700, "Arial");
+  ctx.restore();
+}
+
+// Per-surface damage diagram (top view): wing/body/tail health from sim.
+export function drawDamage(ctx, surfaces, x, y, w) {
+  const col = (v) => v > 82 ? "#7ee08a" : v > 62 ? "#ffc44d" : "#ff6a4d";
+  ctx.save(); ctx.translate(x + w / 2, y);
+  // wings
+  ctx.fillStyle = col(surfaces.wing);
+  rr(ctx, -w / 2, -14, w, 30, 14); ctx.fill();
+  rr(ctx, -w / 2 + 26, 20, w - 52, 20, 10); ctx.fill();
+  // body
+  ctx.fillStyle = col(surfaces.body);
+  ctx.beginPath(); ctx.ellipse(0, 4, 24, 54, 0, 0, 6.29); ctx.fill();
+  // tail
+  ctx.fillStyle = col(surfaces.tail);
+  rr(ctx, -64, 48, 128, 18, 9); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 56, 13, 20, 0, 0, 6.29); ctx.fill();
+  // prop
+  ctx.strokeStyle = CREAM; ctx.lineWidth = 5; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-52, -50); ctx.lineTo(52, -50); ctx.stroke();
+  ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(0, -50, 8, 0, 6.29); ctx.fill();
+  ctx.restore();
+  const rows = [["WING", surfaces.wing], ["BODY", surfaces.body], ["TAIL", surfaces.tail]];
+  rows.forEach(([label, v], i) => {
+    const ry = y + 88 + i * 24;
+    text(ctx, label, x, ry, 14, "#ffcf87", "left", 800, "Arial");
+    ctx.fillStyle = "rgba(255,243,214,.16)"; rr(ctx, x + 62, ry - 7, w - 128, 13, 6); ctx.fill();
+    ctx.fillStyle = col(v); rr(ctx, x + 62, ry - 7, (w - 128) * Math.max(0, Math.min(1, v / 100)), 13, 6); ctx.fill();
+    text(ctx, `${Math.round(v)}%`, x + w, ry, 15, CREAM, "right", 800, "Arial");
+  });
 }
 
 export function drawHUD(ctx, f, save) {
@@ -362,116 +509,155 @@ export function drawFlight(ctx, img, f, save, t) {
   // plane shadow on the gorge floor
   ctx.save(); ctx.fillStyle = "rgba(30,12,4,.35)";
   ctx.beginPath(); ctx.ellipse(sx(f.x), H - 78, 86, 13, 0, 0, 6.29); ctx.fill(); ctx.restore();
-  drawBiplane(ctx, sx(f.x), sy(f.y), f.pitch, t, 1.42, f.throttle);
+  if (sx(f.rival.x) > -320 && sx(f.rival.x) < W + 320) {
+    drawHero(ctx, img, sx(f.rival.x), sy(f.rival.y), 400, 0.04, t + 2, 0.6);
+    text(ctx, "RIVAL POST", sx(f.rival.x), sy(f.rival.y) + 122, 17, "#aef3e8", "center", 900, "Arial");
+  }
+  drawHero(ctx, img, sx(f.x), sy(f.y), 540, f.pitch, t, f.throttle);
+  drawStorm(ctx, f, t);
   drawHUD(ctx, f, save);
+  drawBanner(ctx, f);
 }
 
-export function drawMenu(ctx, img, save, t, staged) {
-  drawBackdrop(ctx, img, t * 26, t);
+export function drawMenu(ctx, A, save, t, staged) {
+  drawBackdrop(ctx, A, t * 26, t);
   drawCliffs(ctx, t * 26);
-  // ring + village ahead, hero biplane large in frame (brief: aircraft in
-  // frame, instruments lit, target ring ahead, HUD alt/speed/heading)
-  drawRing(ctx, 1006, 344, 92, false, t, "THERMAL GATE");
-  drawBiplane(ctx, 600, 372 + Math.sin(t * 1.4) * 9, 0.1, t, 1.95, 0.8);
-  // title block top-left, clear of the hero wing
-  panel(ctx, 36, 30, 560, 168, 0.8);
-  text(ctx, "SAFFRON", 62, 72, 54, CREAM);
-  text(ctx, "GORGE POST", 62, 124, 54, GOLD);
-  text(ctx, "Ride the thermals. Drop the mail. Kiss the cliff strip.", 62, 168, 17, "#ffcf87", "left", 600);
-  // depth as a working list, right side
-  panel(ctx, 956, 30, 288, 150, 0.82);
-  text(ctx, "THE POST RUN", 978, 56, 16, GOLD, "left", 800, "Arial");
+  drawRing(ctx, 1108, 408, 78, false, t, "THERMAL GATE");
+  // painterly hero huge in frame, ring ahead, strip below
+  drawHero(ctx, A, 545, 308, 900, 0.08, t, 0.85);
+  panel(ctx, 32, 26, 500, 158, 0.78);
+  text(ctx, "SAFFRON", 56, 66, 56, CREAM);
+  text(ctx, "GORGE POST", 56, 120, 56, GOLD);
+  text(ctx, "Ride the thermals. Drop the mail.", 56, 160, 18, "#ffcf87", "left", 600);
+  panel(ctx, 1002, 26, 246, 158, 0.82);
+  text(ctx, "THE POST RUN", 1022, 52, 16, GOLD, "left", 800, "Arial");
   const depth = [
     [`${DEPTH.contracts}`, "contracts"], [`${DEPTH.gates}`, "thermal gates"],
     [`${DEPTH.strips}`, "cliff strips"], [`${DEPTH.refits} · ${DEPTH.feats}`, "refits · feats"],
   ];
   depth.forEach(([n, l], i) => {
-    const y = 88 + i * 26;
-    text(ctx, n, 978, y, 19, TEAL, "left", 800, "Arial");
-    text(ctx, l, 1062, y, 16, CREAM, "left", 600, "Arial");
+    const y = 84 + i * 27;
+    text(ctx, n, 1022, y, 20, TEAL, "left", 800, "Arial");
+    text(ctx, l, 1104, y, 16, CREAM, "left", 600, "Arial");
   });
-  // lit instrument strip along the bottom (alt / speed / heading + bars)
-  panel(ctx, 36, 548, 1208, 142, 0.88);
-  gauge(ctx, 122, 618, 52, "ALTITUDE FT", "1775", 0.55, AMBER);
-  gauge(ctx, 252, 618, 52, "SPEED KT", "91", 0.54, TEAL);
-  gauge(ctx, 382, 618, 52, "HEADING °", "101", 0.28, "#ff8a5c");
-  text(ctx, "HOW TO FLY", 478, 580, 16, GOLD, "left", 800, "Arial");
-  const lines = [
-    "↑ / ↓ pitch    ← / → throttle    SPACE drop cargo",
-    "Mouse steers — hold to climb, release to glide.",
-    "Thermals lift you free; fuel is for the impatient.",
-  ];
-  lines.forEach((l, i) => text(ctx, l, 478, 604 + i * 26, 16.5, CREAM, "left", 600, "Arial"));
+  panel(ctx, 32, 552, 1216, 140, 0.88);
+  gauge(ctx, 118, 622, 52, "ALTITUDE FT", "1775", 0.55, AMBER);
+  gauge(ctx, 248, 622, 52, "SPEED KT", "91", 0.54, TEAL);
+  gauge(ctx, 378, 622, 52, "HEADING °", "101", 0.28, "#ff8a5c");
+  text(ctx, "HOW TO FLY", 472, 582, 16, GOLD, "left", 800, "Arial");
+  ["↑ / ↓ pitch    ← / → throttle    SPACE drop cargo    C cockpit",
+   "Mouse steers — hold to climb, release to glide.",
+   "Thermals lift you free; fuel is for the impatient."]
+    .forEach((l, i) => text(ctx, l, 472, 606 + i * 26, 16.5, CREAM, "left", 600, "Arial"));
   text(ctx, `POST OFFICE · coins ${save.coins} · delivered ${save.delivered}/${DEPTH.contracts} · feats ${save.feats.length}/${DEPTH.feats}`,
-    478, 680, 14, "#ffcf87", "left", 700, "Arial");
-  text(ctx, "ENTER", 1010, 596, 30, TEAL, "left", 800, "Arial");
-  text(ctx, "contracts", 1010, 628, 17, CREAM, "left", 700, "Arial");
-  text(ctx, "R  refit hangar", 1010, 662, 19, GOLD, "left", 800, "Arial");
+    472, 682, 14, "#ffcf87", "left", 700, "Arial");
+  text(ctx, "ENTER", 1036, 598, 32, TEAL, "left", 800, "Arial");
+  text(ctx, "contracts", 1036, 630, 17, CREAM, "left", 700, "Arial");
+  text(ctx, "R  refit hangar", 1036, 664, 19, GOLD, "left", 800, "Arial");
   if (staged) text(ctx, "", 0, 0, 1);
 }
 
-export function drawContracts(ctx, img, save, sel, t) {
-  drawBackdrop(ctx, img, 400, t, "rgba(46,20,66,.38)"); drawCliffs(ctx, 400);
-  panel(ctx, 30, 24, 1220, 672, 0.92);
-  text(ctx, "CONTRACT BOARD", 58, 58, 38, CREAM);
-  text(ctx, "14 POST RUNS · 42 THERMAL GATES · 10 CLIFF STRIPS", 58, 94, 17, TEAL, "left", 800, "Arial");
-  text(ctx, "↑↓ choose · ENTER fly · R refits · ESC back", 1222, 58, 16, "#ffcf87", "right", 700, "Arial");
+export function drawContracts(ctx, A, save, sel, t) {
+  sceneBg(ctx, A, "hangar", "rgba(20,10,4,.18)");
+  // hangar scene + parked biplane stay visible left; board right, big type
+  panel(ctx, 428, 22, 824, 676, 0.93);
+  text(ctx, "CONTRACT BOARD", 462, 56, 40, CREAM);
+  text(ctx, "14 POST RUNS · 42 GATES · 10 CLIFF STRIPS", 462, 92, 17, TEAL, "left", 800, "Arial");
+  text(ctx, "↑↓ choose · ENTER fly", 1218, 56, 16, "#ffcf87", "right", 700, "Arial");
   CONTRACTS.forEach((c, i) => {
-    const col = i < 7 ? 0 : 1, row = i % 7;
-    const x = 58 + col * 606, y = 122 + row * 66;
-    if (i === sel) { ctx.fillStyle = "rgba(242,182,79,.24)"; rr(ctx, x - 12, y - 6, 586, 60, 12); ctx.fill();
+    const y = 118 + i * 38;
+    if (i === sel) { ctx.fillStyle = "rgba(242,182,79,.26)"; rr(ctx, 452, y - 4, 776, 36, 10); ctx.fill();
       ctx.strokeStyle = GOLD; ctx.lineWidth = 2.4; ctx.stroke(); }
     const done = save.best[c.id];
-    text(ctx, `${String(i + 1).padStart(2, "0")}`, x, y + 16, 20, GOLD, "left", 800, "Arial");
-    text(ctx, c.name, x + 44, y + 16, 21, i === sel ? "#fff" : CREAM);
-    text(ctx, `${STRIPS[c.from].name} → ${STRIPS[c.to].name} · ${c.cargo}`,
-      x + 44, y + 42, 15, "#ffcf87", "left", 600, "Arial");
-    text(ctx, done ? `★ ${done}` : `${c.reward}c`, x + 562, y + 16, 17, TEAL, "right", 800, "Arial");
+    text(ctx, `${String(i + 1).padStart(2, "0")}`, 466, y + 14, 19, GOLD, "left", 800, "Arial");
+    text(ctx, c.name, 512, y + 14, 22, i === sel ? "#fff" : CREAM);
+    const short = (n) => n.replace("Postmaster's Shelf", "Shelf").replace("Saffron Market Roof", "Market Roof").replace("Goat Bell Terrace", "Goat Bell");
+    text(ctx, `${short(STRIPS[c.from].name)} → ${short(STRIPS[c.to].name)}`, 862, y + 14, 15, "#ffcf87", "left", 600, "Arial");
+    text(ctx, done ? `★ ${done}` : `${c.reward}c`, 1218, y + 14, 17, TEAL, "right", 800, "Arial");
   });
-  // selected contract detail band: the working numbers, big
   const c = CONTRACTS[sel];
-  panel(ctx, 46, 592, 1188, 88, 0.95);
-  text(ctx, c.name.toUpperCase(), 70, 620, 24, GOLD);
-  const stats = [
-    [`${STRIPS[c.from].name} → ${STRIPS[c.to].name}`, "route"],
-    [`wind ${c.wind} kt`, "crosswind"], [`devils ${c.devils}`, "dust devils"],
-    [`par ${c.par}s`, "par time"], [`${c.reward} coins`, "reward"],
-  ];
-  text(ctx, stats[0][0], 70, 652, 17, CREAM, "left", 700, "Arial");
-  stats.slice(1).forEach(([v, l], i) => {
-    const x = 560 + i * 172;
-    text(ctx, v, x, 646, 20, CREAM, "left", 800, "Arial");
-    text(ctx, l, x, 670, 12, "#ffcf87", "left", 600, "Arial");
+  panel(ctx, 452, 656 - 44, 776, 72, 0.97);
+  text(ctx, c.name.toUpperCase(), 472, 634, 22, GOLD);
+  const stats = [[`wind ${c.wind} kt`, "crosswind"], [`devils ${c.devils}`, "dust devils"],
+    [`par ${c.par}s`, "par time"], [`${c.reward} coins`, "reward"], [c.cargo, "cargo"]];
+  stats.forEach(([v, l], i) => {
+    const x = 472 + i * 152;
+    text(ctx, v, x, 662, 18, CREAM, "left", 800, "Arial");
+    text(ctx, l, x, 682 - 6, 11.5, "#ffcf87", "left", 600, "Arial");
   });
+  text(ctx, "REFIT HANGAR", 64, 648, 30, CREAM, "left", 800, "Arial");
+  text(ctx, "21 upgrades inside · R", 64, 680, 17, GOLD, "left", 700, "Arial");
 }
 
-export function drawRefits(ctx, img, save, sel, t) {
-  drawBackdrop(ctx, img, 900, t); drawCliffs(ctx, 900);
-  panel(ctx, 36, 28, 1208, 664, 0.92);
-  text(ctx, `REFIT HANGAR — 21 UPGRADES · coins ${save.coins}`, 64, 62, 29, CREAM);
-  text(ctx, "arrows choose · ENTER buy/fit · ESC back", 1216, 62, 16, "#ffcf87", "right", 700, "Arial");
-  REFITS.forEach((f, i) => {
-    const col = Math.floor(i / 7), row = i % 7;
-    const x = 64 + col * 400, y = 112 + row * 78;
-    if (i === sel) { ctx.fillStyle = "rgba(242,182,79,.22)"; rr(ctx, x - 10, y - 8, 380, 68, 12); ctx.fill();
-      ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.stroke(); }
-    const owned = save.owned.includes(f.id), fitted = save.refits.includes(f.id);
-    text(ctx, `${f.part} ${"●".repeat(f.tier)}${"○".repeat(3 - f.tier)}`, x, y + 10, 13, GOLD, "left", 800, "Arial");
-    text(ctx, f.name, x, y + 32, 17.5, CREAM);
-    text(ctx, fitted ? "FITTED" : owned ? "owned — ENTER to fit" : `${f.cost} coins · +${Math.round(f.bonus * 100)}% ${f.stat}`,
-      x, y + 54, 13.5, fitted ? TEAL : "#ffcf87", "left", 700, "Arial");
+export function drawRefits(ctx, A, save, sel, t) {
+  sceneBg(ctx, A, "hangar", "rgba(20,10,4,.34)");
+  panel(ctx, 24, 18, 1232, 74, 0.92);
+  text(ctx, "REFIT HANGAR", 48, 48, 38, CREAM);
+  text(ctx, "21 refits · 28 feats · 14 contracts · 42 gates · 10 strips", 48, 78, 16, TEAL, "left", 800, "Arial");
+  text(ctx, `coins ${save.coins} · hangar ${save.hangarHours || 0}h · arrows + ENTER fit · T repair · ESC`,
+    1232, 55, 16, "#ffcf87", "right", 700, "Arial");
+  // left: postmaster + mechanic portrait (NPC), damage diagram under it
+  panel(ctx, 24, 104, 330, 470, 0.90);
+  if (A && A.crew && A.crew.complete && A.crew.naturalWidth) {
+    ctx.save(); rr(ctx, 38, 118, 302, 189, 12); ctx.clip();
+    ctx.drawImage(A.crew, 38, 118, 302, 189); ctx.restore();
+    ctx.strokeStyle = "rgba(242,182,79,.85)"; ctx.lineWidth = 1.6; rr(ctx, 38, 118, 302, 189, 12); ctx.stroke();
+  }
+  text(ctx, "MARA VANE · POSTMASTER", 38, 326, 15, GOLD, "left", 800, "Arial");
+  text(ctx, "TOMAS REY · MECHANIC", 38, 348, 15, TEAL, "left", 800, "Arial");
+  text(ctx, "SURFACE DAMAGE — LAST FLIGHT", 38, 370, 13, "#ffcf87", "left", 800, "Arial");
+  drawDamage(ctx, save.surfaces || { wing: 100, body: 100, tail: 100 }, 52, 432, 274);
+  // right: 21 refit cards, 7 parts x 3 tiers, cost + hangar time + effect
+  const parts = [...new Set(REFITS.map((f) => f.part))];
+  parts.forEach((part, row) => {
+    const y = 104 + row * 68;
+    text(ctx, part.toUpperCase(), 372, y + 34, 17, GOLD, "left", 800, "Arial");
+    REFITS.filter((f) => f.part === part).forEach((f, colI) => {
+      const x = 500 + colI * 252;
+      const owned = save.owned.includes(f.id), fitted = save.refits.includes(f.id);
+      ctx.fillStyle = fitted ? "rgba(55,214,200,.20)" : f.id === sel ? "rgba(242,182,79,.30)" : "rgba(26,14,6,.88)";
+      rr(ctx, x, y, 240, 60, 11); ctx.fill();
+      ctx.strokeStyle = f.id === sel ? "#fff3d6" : fitted ? TEAL : "rgba(242,182,79,.55)";
+      ctx.lineWidth = f.id === sel ? 3 : 1.6; ctx.stroke();
+      text(ctx, `${"●".repeat(f.tier)}${"○".repeat(3 - f.tier)} ${f.name}`, x + 12, y + 19, 18.5, CREAM);
+      text(ctx, fitted ? `FITTED · +${Math.round(f.bonus * 100)}% ${f.stat}`
+        : owned ? `owned · ENTER fit · +${Math.round(f.bonus * 100)}% ${f.stat}`
+        : `${f.cost} coins · ${f.hours}h · +${Math.round(f.bonus * 100)}% ${f.stat}`,
+        x + 12, y + 44, 15, fitted ? TEAL : "#ffcf87", "left", 700, "Arial");
+    });
   });
+  // bottom: feats wall — earned named, locked counted
+  panel(ctx, 24, 586, 742, 116, 0.92);
+  text(ctx, `FEATS WALL ${save.feats.length}/${FEATS.length}`, 48, 612, 20, GOLD, "left", 800, "Arial");
+  const earned = save.feats.length ? save.feats : ["No feats yet — fly a contract."];
+  const half = Math.ceil(earned.length / 2);
+  text(ctx, "★ " + earned.slice(0, half).join("  ★ "), 48, 640, 15.5, TEAL, "left", 700, "Arial");
+  if (earned.length > half) text(ctx, "★ " + earned.slice(half).join("  ★ "), 48, 664, 15.5, TEAL, "left", 700, "Arial");
+  const locked = FEATS.filter((f) => !save.feats.includes(f));
+  text(ctx, `locked: ${locked.slice(0, 4).join(" · ")}${locked.length > 4 ? ` · +${locked.length - 4} more` : ""}`,
+    48, 690, 13.5, "#ffcf87", "left", 600, "Arial");
+  // contract board strip: the 14 post runs, best scores, next up
+  panel(ctx, 782, 586, 474, 116, 0.94);
+  text(ctx, "CONTRACT BOARD · 14 POST RUNS", 806, 612, 19, GOLD, "left", 800, "Arial");
+  CONTRACTS.slice(6, 12).forEach((c, i) => {
+    const cx = 806 + (i % 2) * 238, cy = 634 + Math.floor(i / 2) * 21;
+    text(ctx, `${String(c.id + 1).padStart(2, "0")} ${c.name.replace("Eagle Post Winter Mail", "Eagle Post Mail").replace("Amber Steps Wedding Cake", "Wedding Cake").replace("Last Light Love Letters", "Love Letters")}`,
+      cx, cy, 14.5, save.best[c.id] ? TEAL : CREAM, "left", 700, "Arial");
+  });
+  text(ctx, "ENTER board · 42 gates · 10 strips", 806, 694, 12.5, "#ffcf87", "left", 700, "Arial");
 }
 
-export function drawDebrief(ctx, img, f, result, save, t, newFeats) {
-  drawBackdrop(ctx, img, f.x * 0.4, t, "rgba(8,42,52,.42)"); drawCliffs(ctx, f.x * 0.4);
+export function drawDebrief(ctx, A, f, result, save, t, newFeats) {
+  sceneBg(ctx, A, "dusk", "rgba(8,20,44,.10)");
+  // hero parked on the lantern strip, scene stays visible around panels
+  drawHero(ctx, A, 640, 628, 350, 0.02, t, 0.12);
   const c = f.world.contract;
   // left: flight-recorder trace + giant grade + plane on the strip
-  panel(ctx, 36, 36, 560, 648, 0.92);
-  text(ctx, "FLIGHT RECORDER", 64, 70, 24, GOLD, "left", 800, "Arial");
-  text(ctx, `${c.name} · ${f.t.toFixed(0)}s flown`, 64, 100, 16, "#ffcf87", "left", 600, "Arial");
+  panel(ctx, 30, 30, 520, 512, 0.80);
+  text(ctx, "FLIGHT RECORDER", 58, 64, 24, GOLD, "left", 800, "Arial");
+  text(ctx, `${c.name} · ${f.t.toFixed(0)}s flown`, 58, 94, 16, "#ffcf87", "left", 600, "Arial");
   // trace graph: altitude (amber) + speed (teal) over time
-  const gx = 72, gy = 140, gw = 488, gh = 210;
+  const gx = 60, gy = 132, gw = 460, gh = 196;
   ctx.fillStyle = "rgba(10,6,2,.75)"; rr(ctx, gx, gy, gw, gh, 10); ctx.fill();
   ctx.strokeStyle = "rgba(242,182,79,.5)"; ctx.lineWidth = 1.4; ctx.stroke();
   ctx.strokeStyle = "rgba(255,243,214,.16)";
@@ -492,17 +678,17 @@ export function drawDebrief(ctx, img, f, result, save, t, newFeats) {
   text(ctx, "— altitude", gx + 16, gy + 24, 15, AMBER, "left", 800, "Arial");
   text(ctx, "— speed", gx + 140, gy + 24, 15, TEAL, "left", 800, "Arial");
   text(ctx, `gates ${f.gatesHit}/3 · drop ${f.dropScore}/100 · thermal ${f.thermalTime.toFixed(0)}s`,
-    64, 382, 17, CREAM, "left", 700, "Arial");
+    58, 356, 17, CREAM, "left", 700, "Arial");
   const grade = !f.landed ? "F" : result.total > 1500 ? "S" : result.total > 1150 ? "A"
     : result.total > 850 ? "B" : result.total > 550 ? "C" : "D";
-  text(ctx, grade, 150, 492, 150, grade === "F" ? "#ff8a76" : GOLD, "center", 800, "Georgia,serif");
-  text(ctx, f.landed ? result.medal : "DOWN", 150, 586, 22, CREAM, "center", 800, "Arial");
-  drawStrip(ctx, 360, "");
-  drawBiplane(ctx, 392, 548, 0.02, t, 0.88, 0.25);
+  text(ctx, grade, 150, 452, 138, grade === "F" ? "#ff8a76" : GOLD, "center", 800, "Georgia,serif");
+  text(ctx, f.landed ? result.medal : "DOWN", 150, 522, 22, CREAM, "center", 800, "Arial");
+  text(ctx, "EAGLE POST · LANTERN STRIP", 390, 478, 16, "#ffcf87", "center", 800, "Arial");
+  text(ctx, "mail delivered at last light", 390, 506, 15, CREAM, "center", 600, "Arial");
   // right: score ledger
-  panel(ctx, 628, 36, 616, 648, 0.92);
-  text(ctx, f.landed ? "DELIVERED!" : "DOWN IN THE GORGE", 936, 88, 44, f.landed ? CREAM : "#ff8a76", "center");
-  text(ctx, `${STRIPS[c.from].name} → ${STRIPS[c.to].name} · ${c.cargo}`, 936, 128, 17, "#ffcf87", "center", 600, "Arial");
+  panel(ctx, 730, 30, 520, 512, 0.80);
+  text(ctx, f.landed ? "DELIVERED!" : "DOWN IN THE GORGE", 990, 84, 42, f.landed ? CREAM : "#ff8a76", "center");
+  text(ctx, `${STRIPS[c.from].name} → ${STRIPS[c.to].name} · ${c.cargo}`, 990, 122, 17, "#ffcf87", "center", 600, "Arial");
   if (f.landed) {
     const rows = [
       ["Thermal gates", `${f.gatesHit}/3`, result.parts.gates],
@@ -514,17 +700,60 @@ export function drawDebrief(ctx, img, f, result, save, t, newFeats) {
       ["Contract reward", c.cargo, c.reward],
     ];
     rows.forEach(([a, b, v], i) => {
-      const y = 182 + i * 46;
-      text(ctx, a, 676, y, 20, CREAM); text(ctx, b, 950, y, 17, "#ffcf87", "center", 600, "Arial");
-      text(ctx, `+${v}`, 1196, y, 20, TEAL, "right", 800, "Arial");
+      const y = 168 + i * 44;
+      text(ctx, a, 762, y, 20, CREAM); text(ctx, b, 1010, y, 16, "#ffcf87", "center", 600, "Arial");
+      text(ctx, `+${v}`, 1218, y, 20, TEAL, "right", 800, "Arial");
     });
-    text(ctx, `SCORE ${result.total}`, 936, 540, 42, GOLD, "center", 800, "Arial");
+    text(ctx, `SCORE ${result.total}`, 990, 492, 42, GOLD, "center", 800, "Arial");
   } else {
     text(ctx, `The mail went ${f.crashWhy === "river" ? "into the river" : f.crashWhy === "dark" ? "into the dark" : f.crashWhy === "overshoot" ? "past the strip" : "down with the hull"}.`,
-      936, 220, 20, CREAM, "center", 600, "Arial");
-    text(ctx, "Ride a thermal, slow down, flare late.", 936, 290, 20, TEAL, "center", 700, "Arial");
+      990, 220, 20, CREAM, "center", 600, "Arial");
+    text(ctx, "Ride a thermal, slow down, flare late.", 990, 290, 20, TEAL, "center", 700, "Arial");
   }
-  if (newFeats.length) text(ctx, "★ " + newFeats.join("  ·  ★ "), 936, 592, 17, TEAL, "center", 800, "Arial");
-  text(ctx, "ENTER contracts · R refits · ESC menu", 936, 626, 17, "#ffcf87", "center", 700, "Arial");
-  text(ctx, `coins ${save.coins} · feats ${save.feats.length}/${FEATS.length}`, 936, 654, 15, CREAM, "center", 600, "Arial");
+  if (newFeats.length) text(ctx, "★ " + newFeats.join("  ·  ★ "), 290, 566, 17, TEAL, "center", 800, "Arial");
+  text(ctx, "ENTER contracts · R refits · ESC menu", 990, 566, 16, "#ffcf87", "center", 700, "Arial");
+  text(ctx, `coins ${save.coins} · feats ${save.feats.length}/${FEATS.length}`, 990, 594, 15, CREAM, "center", 600, "Arial");
+}
+
+export function drawCockpit(ctx, A, f, save, t) {
+  sceneBg(ctx, A, "cockpit");
+  const c = f.world.contract;
+  // thermal ring ahead through the windshield, grows as it nears
+  const gate = f.world.gates.find((g) => !g.hit) || f.world.gates[2];
+  const dist = Math.max(60, gate.x - f.x);
+  const r = Math.max(46, Math.min(150, 52000 / dist));
+  drawRing(ctx, 880, 330, r, gate.hit, t, (f.banner && f.t <= f.banner.until) ? "" : gate.hit ? "GATE ✓" : "THERMAL GATE");
+  const rdx = f.rival.x - f.x;
+  if (rdx > -700 && rdx < 1100) {
+    drawHero(ctx, A, 640 + rdx * 0.42, 250 + (f.y - f.rival.y) * 0.35, 300, 0.03, t + 2, 0.6);
+    text(ctx, "RIVAL POST", 640 + rdx * 0.42, 250 + (f.y - f.rival.y) * 0.35 - 92, 16, "#aef3e8", "center", 900, "Arial");
+  }
+  drawStorm(ctx, f, t);
+  if (!drawBanner(ctx, f))
+    text(ctx, f.stall ? "⚠ STALL" : "RIDE THE THERMAL", 640, 108, 44, f.stall ? "#ff7a66" : CREAM, "center", 800, "Arial");
+  panel(ctx, 18, 14, 640, 58, 0.86);
+  text(ctx, `✉ ${c.name}`, 38, 34, 21, CREAM);
+  text(ctx, `${STRIPS[c.from].name} → ${c.cargo} → ${STRIPS[c.to].name} · gates ${f.gatesHit}/3`,
+    38, 58, 14.5, "#ffcf87", "left", 600, "Arial");
+  panel(ctx, 932, 14, 330, 58, 0.86);
+  text(ctx, `⏱ ${f.t.toFixed(0)}s / par ${c.par}s`, 952, 34, 19, CREAM, "left", 800, "Arial");
+  text(ctx, `wind ${c.wind} kt · devils ${c.devils} · coins ${save.coins}`, 952, 58, 14.5, "#ffcf87", "left", 600, "Arial");
+  // lit analog gauges over the painted panel
+  panel(ctx, 18, H - 158, 640, 142, 0.90);
+  const alt = Math.round(STRIPS[c.from].alt + f.y * 1.6);
+  const spd = Math.round(f.vx * 2.1);
+  const hdg = Math.round((96 + Math.sin(f.t * 0.2) * 4 + f.pitch * 18 + 360) % 360);
+  gauge(ctx, 104, H - 88, 54, "ALTITUDE FT", String(alt), alt / 3200, AMBER);
+  gauge(ctx, 238, H - 88, 54, "SPEED KT", String(spd), spd / 170, TEAL);
+  gauge(ctx, 372, H - 88, 54, "HEADING °", String(hdg).padStart(3, "0"), hdg / 360, "#ff8a5c");
+  const bars = [["FUEL", f.fuel / (100 * f.stats.fuel), "#ffc44d"], ["HULL", Math.max(0, f.hull) / (100 * f.stats.hull), "#7ee08a"], ["THROTTLE", f.throttle, "#ff8a5c"]];
+  bars.forEach(([label, frac, col], i) => {
+    const y = H - 132 + i * 38;
+    text(ctx, label, 462, y, 12, "#ffcf87", "left", 800, "Arial");
+    ctx.fillStyle = "rgba(255,243,214,.16)"; rr(ctx, 462, y + 10, 168, 11, 5); ctx.fill();
+    ctx.fillStyle = frac < 0.22 ? "#ff5040" : col;
+    if (frac > 0.01) { rr(ctx, 462, y + 10, 168 * Math.max(0, Math.min(1, frac)), 11, 5); ctx.fill(); }
+  });
+  drawMinimap(ctx, f, 800, H - 236, 462, 150);
+  text(ctx, "↑↓ pitch · ←→ throttle · SPACE drop · C chase view", 1031, H - 36, 14, "#ffcf87", "center", 700, "Arial");
 }

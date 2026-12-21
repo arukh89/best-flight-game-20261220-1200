@@ -40,7 +40,11 @@ export function newFlight(contractId, refitIds = [], seed = 7) {
     throttle: 0.72, fuel: 100 * stats.fuel, hull: 100 * stats.hull,
     gatesHit: 0, dropped: false, dropScore: 0, cargo: null,
     landed: false, crashed: false, done: false, stall: false,
+    surfaces: { wing: 100, body: 100, tail: 100 },
     thermalTime: 0, glideTime: 0, events: [], trace: [], traceT: 0,
+    // Rival mail plane (NPC): flies the same gorge slower; catch/pass her.
+    rival: { x: 900, y: 430, passed: false },
+    banner: null, storm: false,
   };
 }
 
@@ -78,10 +82,25 @@ export function step(f, input, dt) {
     if (Math.abs(dx) < 70 && f.y < 520) {
       f.vy += Math.sin(f.t * 7 + d.phase) * 16 * dt;
       f.hull -= 2.4 * dt;
-      if (!f.events.includes("dust")) f.events.push("dust");
+      f.surfaces.wing = Math.max(0, f.surfaces.wing - 3.1 * dt);
+      f.surfaces.tail = Math.max(0, f.surfaces.tail - 2.2 * dt);
+      f.surfaces.body = Math.max(0, f.surfaces.body - 1.1 * dt);
+      if (!f.events.includes("dust")) {
+        f.events.push("dust");
+        f.banner = { text: "DUST DEVIL STORM!", sub: "wing and tail taking damage — climb out", until: f.t + 3 };
+      }
     }
   }
 
+  // Rival post plane cruises ahead; storm state near a dust devil.
+  f.rival.x += 132 * dt;
+  f.rival.y = 430 + Math.sin(f.t * 0.7) * 46;
+  if (!f.rival.passed && f.x > f.rival.x) {
+    f.rival.passed = true; f.events.push("rival-pass");
+    f.banner = { text: "RIVAL POST PASSED!", sub: "Mara's cousin owes you a coffee", until: f.t + 3 };
+  }
+  f.storm = f.world.devils.some((d) =>
+    Math.abs(f.x - (d.x + Math.sin(f.t * 0.5 + d.phase) * d.sway)) < 850);
   f.x += f.vx * dt * 3.1;
   f.y += f.vy * dt * 3.1;
   f.traceT += dt;
@@ -92,11 +111,13 @@ export function step(f, input, dt) {
   for (const g of f.world.gates) {
     if (!g.hit && Math.abs(f.x - g.x) < 26 && Math.abs(f.y - g.y) < g.r) {
       g.hit = true; f.gatesHit++; f.events.push("gate");
+      f.banner = { text: `GATE ${f.gatesHit} CLEAN!`, sub: "thermal lift banked", until: f.t + 2.4 };
     }
   }
   if (input.drop && !f.dropped && !f.cargo) {
     f.cargo = { x: f.x, y: f.y, vx: f.vx * 3.1, vy: f.vy };
     f.events.push("drop-launch");
+    f.banner = { text: "CARGO AWAY!", sub: c.cargo + " under parachute — village below", until: f.t + 3 };
   }
   if (f.cargo) {
     f.cargo.vy -= 22 * dt; f.cargo.vx *= Math.pow(0.55, dt);
